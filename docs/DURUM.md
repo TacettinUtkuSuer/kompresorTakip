@@ -27,7 +27,7 @@ v8'de düzeltildi, sonucu Actions'ta.
 | Gerçekten yetkisiz (IT kısıtlı) kullanıcıyla kurulum | — | **Hiç denenmedi** |
 | Gerçek TwinCAT PLC ile bağlantı | — | **Hiç denenmedi** |
 | Arayüz: açılır liste hızı, canvas yılan, ses, eksen kilidi | — | Gerçek tarayıcıda ölçülmedi |
-| Kaleido PNG export (Windows) | smoke_exe'de kritik olmayan adım | **Henüz koşmadı** |
+| Kaleido PNG export (Windows) | smoke_exe'de kritik olmayan adım | Bir CI koşusunda geçti, bir koşuda takıldı (aralıklı); takılınca sunucuyu kilitleme hatası düzeltildi |
 
 ## 3. Sıradaki işler (öncelik sırasıyla)
 

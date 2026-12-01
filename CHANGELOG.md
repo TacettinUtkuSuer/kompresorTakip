@@ -15,6 +15,9 @@
 - AI talimatları: istek günlüğü kuralı (`CLAUDE.md` §0.1, `docs/ISTERLER.md` §8); `GEMINI.md`,
   `.github/copilot-instructions.md`, `.cursor/rules/proje.mdc` eklendi.
 - Satır sonları `.gitattributes`'a göre normalize edildi.
+- **Hata düzeltmesi:** Kaleido (PNG export) takılınca 90 sn sonraki yeniden başlatma, takılı çağrının
+  kilidini beklediği için sunucuyu tamamen kilitliyordu (`/healthz` dahil). Artık Kaleido süreç ağacı
+  kilit beklemeden öldürülür (`main._restart_kaleido`, test: `test_kaleido_restart_does_not_wait_for_lock`).
 
 ## 7.0.0 — 2026-12-01
 - **Windows tek-dosya kurulum:** `kur.exe` (Inno Setup 6, Türkçe), Python gerektirmez; uygulama

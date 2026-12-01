@@ -112,6 +112,43 @@ def test_running_instance_detects_only_this_app():
     assert run_server.running_instance(port, timeout=0.3) is None
 
 
+def test_kaleido_restart_does_not_wait_for_lock():
+    """Takılı Kaleido çağrısı kilidi tutarken yeniden başlatma olay döngüsünü kilitlememeli,
+    süreci öldürmeli (CI'da sunucunun tamamen yanıtsız kalmasına yol açan hata)."""
+    import subprocess
+    import threading
+    import time
+    import types
+
+    import plotly.io as pio
+    import main
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    lock = threading.Lock()
+    fake_scope = types.SimpleNamespace(_proc=proc, _proc_lock=lock)
+
+    def _locked_shutdown():  # eski kod bunu çağırıyordu: kilidi bekler
+        with lock:
+            pass
+    fake_scope._shutdown_kaleido = _locked_shutdown
+    old = getattr(pio.kaleido, "scope", None)
+    lock.acquire()  # takılı to_image çağrısını taklit et
+    try:
+        pio.kaleido.scope = fake_scope
+        done = threading.Event()
+        threading.Thread(target=lambda: (main._restart_kaleido(), done.set()), daemon=True).start()
+        assert done.wait(10), "_restart_kaleido kilit bekleyerek takıldı"
+        proc.wait(timeout=10)
+        assert proc.poll() is not None
+        assert main.kill_process_tree(proc) is False  # ölmüş süreç: işlem yok
+        assert main.kill_process_tree(None) is False
+    finally:
+        lock.release()
+        pio.kaleido.scope = old
+        if proc.poll() is None:
+            proc.kill()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

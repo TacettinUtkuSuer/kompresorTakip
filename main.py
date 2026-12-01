@@ -781,14 +781,34 @@ async def run_retention():
 
 
 def _restart_kaleido():
-    """Takılan Kaleido alt sürecini kapat: bekleyen çağrı hata ile döner, sonraki export yeni süreç açar."""
+    """Takılan Kaleido alt sürecini öldür: bekleyen çağrı hata ile döner, sonraki export yeni süreç açar.
+
+    scope._shutdown_kaleido() KULLANILMAZ: takılı to_image çağrısının tuttuğu kilidi bekler ve
+    olay döngüsünü sonsuza kadar kilitler (CI'da /healthz dahil sunucu yanıtsız kaldı).
+    Kilit almadan süreci (Windows'ta kaleido.cmd -> kaleido.exe ağacını) öldürürüz."""
     try:
         import plotly.io as pio
         scope = getattr(pio.kaleido, "scope", None)
-        if scope is not None and hasattr(scope, "_shutdown_kaleido"):
-            scope._shutdown_kaleido()
+        proc = getattr(scope, "_proc", None) if scope is not None else None
+        kill_process_tree(proc)
     except Exception:  # noqa: BLE001
         log.exception("Kaleido kapatılamadı")
+
+
+def kill_process_tree(proc) -> bool:
+    """subprocess.Popen sürecini alt süreçleriyle birlikte, kilit beklemeden öldürür."""
+    if proc is None or proc.poll() is not None:
+        return False
+    if os.name == "nt":
+        import subprocess
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True,
+                           timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception:  # noqa: BLE001
+            pass
+    if proc.poll() is None:
+        proc.kill()
+    return True
 
 
 @app.get("/api/export/{plot_id}.png")
@@ -812,7 +832,7 @@ async def export_png(plot_id: str, request: Request):
         # Kaleido bazı Windows kurulumlarında takılabiliyor; istek sonsuza kadar beklemesin.
         png = await asyncio.wait_for(asyncio.to_thread(figure_to_png, fig, width, height), timeout=90)
     except asyncio.TimeoutError:
-        _restart_kaleido()
+        await asyncio.to_thread(_restart_kaleido)
         raise HTTPException(504, "PNG export zaman aşımı (Kaleido yanıt vermedi)")
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Kaleido export hatası: {exc}")

@@ -58,7 +58,7 @@ try {
   Write-Host '   Tek kopya: aynı portta ikinci exe hemen çıkmalı (Y-5)'
   $second = Start-App '8991' "$data-tek"
   if (-not $second.WaitForExit(30000)) { Stop-App $second; throw 'ikinci kopya çıkmadı (tek kopya kuralı)' }
-  Invoke-RestMethod 'http://127.0.0.1:8991/healthz' | Out-Null
+  Invoke-RestMethod 'http://127.0.0.1:8991/healthz' -TimeoutSec 10 | Out-Null
   Write-Host '   OK'
 } finally { Stop-App $p }
 
