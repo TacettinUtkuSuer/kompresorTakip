@@ -1,0 +1,11 @@
+data/
+__pycache__/
+*.pyc
+.git
+.venv
+tests/__pycache__
+dist/
+build/
+Output/
+.venv-build/
+packaging/bin/
