@@ -32,6 +32,24 @@ function Run-Setup([string[]]$argv) {
   return Wait-Exit (Start-Process $Setup -ArgumentList $argv -PassThru) 'kur.exe'
 }
 function Assert($cond, $msg) { if (-not $cond) { throw "BAŞARISIZ: $msg" } else { Write-Host "   OK: $msg" } }
+# Kısayol argümanlarını okur. pwsh 7'de WScript.Shell kısayol özellikleri boş dönebildiği için
+# önce Shell.Application, sonra WScript.Shell, son çare Windows PowerShell 5.1 denenir; hepsi yazdırılır.
+function Get-LnkArgs([string]$lnk) {
+  $vals = @()
+  try {
+    $sh = New-Object -ComObject Shell.Application
+    $item = $sh.Namespace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf))
+    $vals += [string]$item.GetLink.Arguments
+  } catch { $vals += "" ; Write-Host "   (Shell.Application okunamadı: $_)" }
+  try { $vals += [string]$Shell.CreateShortcut($lnk).Arguments } catch { $vals += "" }
+  try {
+    $esc = $lnk.Replace("'", "''")
+    $vals += [string](powershell.exe -NoProfile -Command "(New-Object -ComObject WScript.Shell).CreateShortcut('$esc').Arguments")
+  } catch { $vals += "" }
+  Write-Host ("   kısayol argümanları [" + (Split-Path $lnk -Leaf) + "]: " + (($vals | ForEach-Object { "'$_'" }) -join ' | '))
+  $ok = $vals | Where-Object { $_ -and $_.Trim() } | Select-Object -First 1
+  if ($ok) { return $ok.Trim() } else { return '' }
+}
 function App-Running { [bool](Get-Process -Name $ExeName -ErrorAction SilentlyContinue) }
 
 Write-Host '1) Geçersiz port ile sessiz kurulum reddedilmeli (K-6)'
@@ -53,9 +71,10 @@ Wait-Health 9000 | Out-Null; Write-Host '   OK: kurulum sonrası panel 9000 port
 Assert (Test-Path "$Data\config\active.json") 'veri LOCALAPPDATA altında (Y-2)'
 Assert (-not (Get-Service $ExeName -ErrorAction SilentlyContinue)) 'Windows servisi yok'
 Assert (Test-Path $Desktop) 'masaüstü kısayolu var (K-8)'
-Assert ($Shell.CreateShortcut($Desktop).Arguments -match '--port 9000') 'masaüstü kısayolu 9000 portunu kullanıyor (K-8)'
+$dargs = Get-LnkArgs $Desktop
+Assert ($dargs -match '--port 9000') "masaüstü kısayolu: $dargs (K-8)"
 Assert (Test-Path $Startup) 'Başlangıç klasöründe kısayol var (Y-4)'
-$sargs = $Shell.CreateShortcut($Startup).Arguments
+$sargs = Get-LnkArgs $Startup
 Assert (($sargs -match '--port 9000') -and ($sargs -match '--background')) "Başlangıç kısayolu: $sargs (Y-4)"
 
 Write-Host '3) Başlangıç kısayolu uygulamayı başlatabilmeli (oturum açılışının benzetimi, Y-4)'
