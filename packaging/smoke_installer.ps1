@@ -21,9 +21,15 @@ function Wait-Health($port, $sec = 90) {
   }
   throw "Port $port üzerinde /healthz yanıt vermedi"
 }
-function Run-Setup([string[]]$argv) {
-  $p = Start-Process $Setup -ArgumentList $argv -Wait -PassThru
+# Start-Process -Wait alt süreçleri de bekler; kurulum uygulamayı başlattığı için asla bitmez.
+# Bu yüzden yalnız kur.exe sürecinin kendisi beklenir.
+function Wait-Exit($p, $what, $sec = 600) {
+  $null = $p.Handle   # ExitCode'un okunabilmesi için
+  if (-not $p.WaitForExit($sec * 1000)) { throw "$what $sec sn içinde bitmedi" }
   return $p.ExitCode
+}
+function Run-Setup([string[]]$argv) {
+  return Wait-Exit (Start-Process $Setup -ArgumentList $argv -PassThru) 'kur.exe'
 }
 function Assert($cond, $msg) { if (-not $cond) { throw "BAŞARISIZ: $msg" } else { Write-Host "   OK: $msg" } }
 function App-Running { [bool](Get-Process -Name $ExeName -ErrorAction SilentlyContinue) }
@@ -38,6 +44,7 @@ $log1 = "$env:TEMP\kur_log1.txt"
 $code = Run-Setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PORT=9000', "/LOG=$log1")
 Assert ($code -eq 0) "kurulum çıkış kodu $code"
 $setupLog = Get-Content $log1 -Raw
+($setupLog -split "`n") | Select-String 'install mode|root key|Panel|UYARI|başlatılıyor' | ForEach-Object { Write-Host "   log: $_" }
 # Y-1: Inno Setup yönetici kipine geçmedi (runner yönetici olsa bile kurulum kullanıcı başına)
 Assert ($setupLog -match 'Administrative install mode:\s*No') 'yönetici kipi kullanılmadı (Y-1)'
 Assert ($setupLog -match 'Install mode root key:\s*HKEY_CURRENT_USER') 'kayıt defteri yalnız HKCU (Y-1)'
@@ -64,7 +71,7 @@ Assert ($code -eq 0) "güncelleme çıkış kodu $code"
 Wait-Health 9000 | Out-Null; Write-Host '   OK: port 9000 korundu, uygulama yeniden başladı'
 
 Write-Host '5) Kaldırma'
-$code = (Start-Process "$App\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru).ExitCode
+$code = Wait-Exit (Start-Process "$App\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru) 'kaldırıcı'
 Assert ($code -eq 0) "kaldırma çıkış kodu $code"
 for ($i = 0; $i -lt 30 -and ((Test-Path $Desktop) -or (App-Running)); $i++) { Start-Sleep -Seconds 1 }
 Assert (-not (App-Running)) 'uygulama kapatıldı'

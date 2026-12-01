@@ -48,6 +48,7 @@ jobs:
         run: ./packaging/smoke_exe.ps1
 
       - name: Kurulum duman testi (yöneticisiz kurulum, başlangıç, güncelleme, kaldır)
+        timeout-minutes: 15
         shell: pwsh
         run: ./packaging/smoke_installer.ps1
 
