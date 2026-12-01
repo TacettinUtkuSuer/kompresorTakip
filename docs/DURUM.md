@@ -21,13 +21,13 @@ v8'de düzeltildi, sonucu Actions'ta.
 | `main.Runtime` açılışı, simülasyonla `tick()`, `/api/state` ve `/healthz` içeriği, veri klasörüne yazım | FastAPI taklit modülüyle elle (Linux) | Geçti |
 | Yöneticisizlik kuralları (`PrivilegesRequired=lowest`, makine geneline yazım yok), BOM, `run_server` argümanları, tek kopya | `tests/test_app_info.py` (Linux) | Geçti |
 | Tek kopya: aynı portta ikinci başlatma hemen çıkar | Kaynak koddan elle (Linux) | Geçti |
-| Exe derleme, konsolsuz exe, `--port`, tek kopya, plotly.min.js'in exe içinden servisi, Kaleido PNG | `packaging/smoke_exe.ps1` (Windows CI, 2026-12-01) | Geçti |
-| `kur.exe` yöneticisiz kurulum, Başlangıç kısayolu, güncelleme, kaldırma | `packaging/smoke_installer.ps1` (Windows CI; runner yönetici ama Inno logunda yönetici kipi olmadığı denetlenir) | **v8 ile henüz koşmadı** |
-| Otomatik merge, `son-surum` Release'i | GitHub Actions | **Henüz koşmadı** |
+| Exe derleme, konsolsuz exe, `--port`, tek kopya, plotly.min.js'in exe içinden servisi | `packaging/smoke_exe.ps1` (Windows CI, 2026-12-01) | Geçti |
+| `kur.exe` yöneticisiz kurulum, Başlangıç kısayolu, güncelleme, kaldırma | `packaging/smoke_installer.ps1` (Windows CI; runner yönetici ama Inno logunda yönetici kipi olmadığı denetlenir) | Geçti (CI, 2026-12-01, commit 121a8cc) |
+| Otomatik merge, `son-surum` Release'i | GitHub Actions (2026-12-01) | Geçti: `claude/*` → `main` ileri sarıldı, Release'e kur.exe + zip yüklendi |
 | Gerçekten yetkisiz (IT kısıtlı) kullanıcıyla kurulum | — | **Hiç denenmedi** |
 | Gerçek TwinCAT PLC ile bağlantı | — | **Hiç denenmedi** |
 | Arayüz: açılır liste hızı, canvas yılan, ses, eksen kilidi | — | Gerçek tarayıcıda ölçülmedi |
-| Kaleido PNG export (Windows) | smoke_exe'de kritik olmayan adım | Bir CI koşusunda geçti, bir koşuda takıldı (aralıklı); takılınca sunucuyu kilitleme hatası düzeltildi |
+| Kaleido PNG export (Windows) | smoke_exe'de kritik olmayan adım | Aralıklı: bir CI koşusunda geçti, iki koşuda 90 sn zaman aşımına düştü. Takılınca sunucuyu kilitleme hatası düzeltildi (artık 504 döner, sunucu çalışmaya devam eder); takılmanın kendisi çözülmedi |
 
 ## 3. Sıradaki işler (öncelik sırasıyla)
 
