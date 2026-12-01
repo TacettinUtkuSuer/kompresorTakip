@@ -1,15 +1,18 @@
 ﻿<#
-  kur.exe'nin uçtan uca testi — YÖNETİCİ olarak çalışmalı (CI runner'ı yöneticidir).
-  Gerçek sisteme kurar, denetler ve kaldırır. Kendi PC'nizde çalıştırırsanız mevcut kurulumu etkiler!
-  Denetlenen isterler: K-3, K-5, K-6, K-8, S-1, S-2, S-3, S-4, S-7, V-1 ve kaldırma.
+  kur.exe'nin uçtan uca testi. Kurulum KULLANICI BAŞINA olduğu için yönetici gerekmez (v8).
+  Çalıştıran kullanıcının profiline gerçekten kurar, denetler ve kaldırır:
+  kendi PC'nizde çalıştırırsanız mevcut kurulumunuzu etkiler!
+  Denetlenen isterler: Y-1, Y-2, Y-4, K-3, K-5, K-6, K-8, S-7 ve kaldırma.
 #>
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 $Setup = Join-Path $Root 'Output\kur.exe'
-$Svc = 'KompresorIzleme'
-$App = Join-Path $env:ProgramFiles 'KompresorIzleme'
-$Data = Join-Path $env:ProgramData 'KompresorIzleme'
-$Url = Join-Path $env:PUBLIC 'Desktop\Kompresör Harita İzleme.url'
+$ExeName = 'KompresorIzleme'
+$App = Join-Path $env:LOCALAPPDATA 'Programs\KompresorIzleme'
+$Data = Join-Path $env:LOCALAPPDATA 'KompresorIzleme'
+$Shell = New-Object -ComObject WScript.Shell
+$Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kompresör Harita İzleme.lnk'
+$Startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Kompresör Harita İzleme.lnk'
 
 function Wait-Health($port, $sec = 90) {
   for ($i = 0; $i -lt $sec; $i++) {
@@ -23,48 +26,50 @@ function Run-Setup([string[]]$argv) {
   return $p.ExitCode
 }
 function Assert($cond, $msg) { if (-not $cond) { throw "BAŞARISIZ: $msg" } else { Write-Host "   OK: $msg" } }
+function App-Running { [bool](Get-Process -Name $ExeName -ErrorAction SilentlyContinue) }
 
 Write-Host '1) Geçersiz port ile sessiz kurulum reddedilmeli (K-6)'
 $code = Run-Setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PORT=abc')
 Assert ($code -ne 0) "geçersiz /PORT çıkış kodu $code"
-Assert (-not (Get-Service $Svc -ErrorAction SilentlyContinue)) 'geçersiz portta servis kurulmadı'
+Assert (-not (Test-Path "$App\KompresorIzleme.exe")) 'geçersiz portta kurulmadı'
 
 Write-Host '2) Sessiz kurulum /PORT=9000 (K-6)'
-$code = Run-Setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PORT=9000', "/LOG=$env:TEMP\kur_log1.txt")
+$log1 = "$env:TEMP\kur_log1.txt"
+$code = Run-Setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PORT=9000', "/LOG=$log1")
 Assert ($code -eq 0) "kurulum çıkış kodu $code"
-Assert (Test-Path "$App\KompresorIzleme.exe") 'Program Files altına kuruldu (K-3)'
-$s = Get-Service $Svc
-Assert ($s.Status -eq 'Running') 'servis çalışıyor (S-1)'
-Assert ($s.StartType -eq 'Automatic') 'başlangıç türü Otomatik (S-2)'
-$acct = (Get-CimInstance Win32_Service -Filter "Name='$Svc'").StartName
-Assert ($acct -eq 'LocalSystem') "LocalSystem hesabı ($acct) (S-2)"
-Wait-Health 9000 | Out-Null; Write-Host '   OK: panel 9000 portunda (S-7)'
-Assert (Test-Path "$Data\config\active.json") 'veri ProgramData altında (V-1)'
-Assert ((Test-Path $Url) -and ((Get-Content $Url -Raw) -match 'localhost:9000')) 'masaüstü kısayolu 9000 portuna gidiyor (K-8)'
-$fail = (& sc.exe qfailure $Svc) -join ' '
-Assert ($fail -match 'RESTART') 'sc failure yeniden başlatma eylemleri (S-4)'
+$setupLog = Get-Content $log1 -Raw
+# Y-1: Inno Setup yönetici kipine geçmedi (runner yönetici olsa bile kurulum kullanıcı başına)
+Assert ($setupLog -match 'Administrative install mode:\s*No') 'yönetici kipi kullanılmadı (Y-1)'
+Assert ($setupLog -match 'Install mode root key:\s*HKEY_CURRENT_USER') 'kayıt defteri yalnız HKCU (Y-1)'
+Assert (Test-Path "$App\KompresorIzleme.exe") 'LOCALAPPDATA\Programs altına kuruldu (Y-2, K-3)'
+Wait-Health 9000 | Out-Null; Write-Host '   OK: kurulum sonrası panel 9000 portunda çalışıyor (S-7)'
+Assert (Test-Path "$Data\config\active.json") 'veri LOCALAPPDATA altında (Y-2)'
+Assert (-not (Get-Service $ExeName -ErrorAction SilentlyContinue)) 'Windows servisi yok'
+Assert (Test-Path $Desktop) 'masaüstü kısayolu var (K-8)'
+Assert ($Shell.CreateShortcut($Desktop).Arguments -match '--port 9000') 'masaüstü kısayolu 9000 portunu kullanıyor (K-8)'
+Assert (Test-Path $Startup) 'Başlangıç klasöründe kısayol var (Y-4)'
+$sargs = $Shell.CreateShortcut($Startup).Arguments
+Assert (($sargs -match '--port 9000') -and ($sargs -match '--background')) "Başlangıç kısayolu: $sargs (Y-4)"
 
-Write-Host '3) Süreç öldürülünce kendiliğinden geri gelmeli (S-3)'
-$pid1 = (Get-Process -Name KompresorIzleme).Id
-Stop-Process -Id $pid1 -Force
-Wait-Process -Id $pid1 -Timeout 15 -ErrorAction SilentlyContinue
-Wait-Health 9000 60 | Out-Null
-$pid2 = (Get-Process -Name KompresorIzleme).Id
-Assert ($pid2 -and ($pid2 -ne $pid1)) "yeni süreçle yeniden başladı ($pid1 -> $pid2)"
+Write-Host '3) Başlangıç kısayolu uygulamayı başlatabilmeli (oturum açılışının benzetimi, Y-4)'
+Get-Process -Name $ExeName -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 2
+Assert (-not (App-Running)) 'uygulama kapatıldı'
+Start-Process $Startup
+Wait-Health 9000 | Out-Null; Write-Host '   OK: Başlangıç kısayoluyla panel açıldı'
 
 Write-Host '4) Güncelleme: /PORT verilmeden tekrar kurulum önceki portu korumalı (K-5)'
 $code = Run-Setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:TEMP\kur_log2.txt")
 Assert ($code -eq 0) "güncelleme çıkış kodu $code"
-Wait-Health 9000 | Out-Null; Write-Host '   OK: port 9000 korundu'
+Wait-Health 9000 | Out-Null; Write-Host '   OK: port 9000 korundu, uygulama yeniden başladı'
 
 Write-Host '5) Kaldırma'
 $code = (Start-Process "$App\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru).ExitCode
 Assert ($code -eq 0) "kaldırma çıkış kodu $code"
-# Kaldırıcı ve SCM işi biraz geç bitirebilir: servis kaybolana kadar bekle (en çok 30 sn)
-for ($i = 0; $i -lt 30 -and (Get-Service $Svc -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
-for ($i = 0; $i -lt 30 -and (Test-Path $Url); $i++) { Start-Sleep -Seconds 1 }
-Assert (-not (Get-Service $Svc -ErrorAction SilentlyContinue)) 'servis kaldırıldı'
+for ($i = 0; $i -lt 30 -and ((Test-Path $Desktop) -or (App-Running)); $i++) { Start-Sleep -Seconds 1 }
+Assert (-not (App-Running)) 'uygulama kapatıldı'
+Assert (-not (Test-Path $Desktop)) 'masaüstü kısayolu silindi'
+Assert (-not (Test-Path $Startup)) 'Başlangıç kısayolu silindi'
 Assert (Test-Path "$Data\config\active.json") 'veri klasörü korundu'
-Assert (-not (Test-Path $Url)) 'masaüstü kısayolu silindi'
 
 Write-Host 'KURULUM DUMAN TESTİ GEÇTİ' -ForegroundColor Green

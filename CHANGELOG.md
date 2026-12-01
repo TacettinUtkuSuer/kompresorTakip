@@ -1,5 +1,21 @@
 # Değişiklik günlüğü
 
+## 8.0.0 — 2026-12-01
+- **Yöneticisiz kurulum** (IT kısıtlı PC'ler): `kur.exe` artık UAC istemez; kullanıcı başına
+  `%LOCALAPPDATA%\Programs\KompresorIzleme`'ye kurar. Veri `%LOCALAPPDATA%\KompresorIzleme`.
+- **Windows servisi (NSSM) ve güvenlik duvarı kuralı kaldırıldı.** Uygulama oturum açılınca Başlangıç
+  kısayoluyla arka planda başlar; exe konsolsuz (pencere açmaz).
+- Exe: `--port`, `--background`; aynı portta tek kopya; çift tıklanınca panel tarayıcıda açılır.
+  `/healthz` uygulama adını (`app`) da döner. Konsol çıktısı `logs\console.log`.
+- **Taşınabilir zip** (kurulumsuz) eklendi.
+- GitHub: `main`'deki her başarılı derleme **son-surum** Release'ini günceller (telefondan/tarayıcıdan
+  girişsiz indirme: `releases/latest/download/kur.exe`); `claude/*` dalları testler geçince `main`'e
+  otomatik merge edilir; kod değişip `docs/ISTERLER.md` değişmezse CI uyarır.
+- `kur.iss` derleme hatası düzeltildi (`GetTickCount` Inno Setup'ta yok; ilk CI koşusu bu yüzden kırıldı).
+- AI talimatları: istek günlüğü kuralı (`CLAUDE.md` §0.1, `docs/ISTERLER.md` §8); `GEMINI.md`,
+  `.github/copilot-instructions.md`, `.cursor/rules/proje.mdc` eklendi.
+- Satır sonları `.gitattributes`'a göre normalize edildi.
+
 ## 7.0.0 — 2026-12-01
 - **Windows tek-dosya kurulum:** `kur.exe` (Inno Setup 6, Türkçe), Python gerektirmez; uygulama
   NSSM ile **Windows servisi** olarak kurulur (otomatik başlar, çökünce 5 sn'de yeniden başlar).

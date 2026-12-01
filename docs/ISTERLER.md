@@ -13,7 +13,8 @@ doğrudan kullanıcı mesajlarından alındı.
 | İşaret | Anlamı |
 |---|---|
 | ✅ | Uygulandı ve otomatik testle doğrulandı (Linux, `python -m pytest -q tests`) |
-| 🧪 | Uygulandı; doğrulaması Windows CI'daki duman testinde (`packaging/smoke_*.ps1`). İlk GitHub push'unda koşacak, **henüz hiç koşmadı** |
+| 🧪 | Uygulandı; doğrulaması Windows CI'daki duman testinde (`packaging/smoke_*.ps1`). Durumu `docs/DURUM.md` §2'de |
+| ❌ | Kaldırıldı / yerini başka ister aldı (geçmiş için tutuluyor) |
 | 🟡 | Uygulandı; otomatik testi yok, sahada/elle doğrulanmalı |
 | ⏳ | Açık / karar bekliyor |
 
@@ -95,12 +96,18 @@ doğrudan kullanıcı mesajlarından alındı.
 
 ---
 
-## 3. Windows paketleme ve kurulum isterleri (v7.0)
+## 3. Windows paketleme ve kurulum isterleri (v7.0, v8.0'da değişti)
+
+> **v8.0 (2026-12-01):** Test tezgâhı PC'leri IT tarafından kısıtlı, kullanıcıların yönetici yetkisi yok.
+> Bu yüzden kurulum **yöneticisiz, kullanıcı başına** yapıldı (§3.5 Y-1..Y-5): Windows servisi (S-*),
+> güvenlik duvarı kuralı (E-1) ve ProgramData (V-1) kaldırıldı. Aşağıdaki eski isterler geçmiş için
+> tutuluyor; ❌ olanlar artık geçerli değil.
 
 Kullanıcının Bench Monitor'da uyguladığı ve doğruladığı genel isterler, bu proje için şu değerlerle
 uygulandı: `<UYGULAMA>` = **KompresorIzleme**, `<SERVİS>` = **KompresorIzleme**, `<PORT>` = **8990**,
 ortam değişkenleri `KOMPRESOR_IZLEME_PORT`, `KOMPRESOR_IZLEME_DATA`.
-Araçlar: PyInstaller (exe), NSSM (servis), Inno Setup 6 (kurulum), GitHub Actions (otomatik derleme).
+Araçlar: PyInstaller (exe), Inno Setup 6 (kurulum), GitHub Actions (otomatik derleme ve yayın).
+NSSM v8'de çıkarıldı.
 Uygulamanın ayrıntısı: `docs/WINDOWS_PAKETLEME.md`.
 
 ### 3.1 Kurulum dosyası
@@ -108,46 +115,69 @@ Uygulamanın ayrıntısı: `docs/WINDOWS_PAKETLEME.md`.
 | No | İster | Kabul ölçütü | Durum |
 |---|---|---|---|
 | K-1 | Tek dosya: kullanıcı yalnız `kur.exe`'yi çift tıklar; hedef PC'de Python vb. gerekmez. | Python'suz temiz Win 10/11 x64'te kurulur ve açılır. | 🧪 (CI runner temiz PC değildir; temiz PC'de elle denenmeli 🟡) |
-| K-2 | Yönetici yetkisiyle çalışır (UAC). | `PrivilegesRequired=admin` | ✅ (kur.iss testi) |
-| K-3 | `C:\Program Files\KompresorIzleme`; klasör seçme sayfası yok. | Normal kullanıcı program dosyalarını değiştiremez. | ✅ ayar · 🧪 konum |
+| K-2 | ~~Yönetici yetkisiyle çalışır (UAC).~~ → yerini Y-1 aldı | | ❌ |
+| K-3 | Klasör seçme sayfası yok. Konum v8'den beri `%LOCALAPPDATA%\Programs\KompresorIzleme` (Y-2). | | ✅ ayar · 🧪 konum |
 | K-4 | Sihirbaz portu bir kez sorar; varsayılan 8990 yazılı; İleri–İleri geçilebilir. | Geçersizde (sayı değil, 1–65535 dışı) uyarır, ilerlemez. | 🟡 (elle) |
 | K-5 | Güncellemede önceki port hazır gelir. | Port değiştirmek için kurulumu tekrar çalıştırmak yeter. | 🧪 |
 | K-6 | Sessiz kurulum: `kur.exe /SILENT /PORT=9000`. | Sihirbazsız, verilen portla kurulur. Geçersiz `/PORT` → kurulum başlamaz (çıkış kodu ≠ 0). | 🧪 |
 | K-7 | Kurulum dili Türkçe (`Turkish.isl`). | | ✅ (kur.iss testi) |
-| K-8 | Masaüstü ve Başlat menüsüne `http://localhost:<port>` kısayolu. | Kısayol seçilen porta gider. | 🧪 masaüstü · 🟡 Başlat |
+| K-8 | Masaüstü ve Başlat menüsüne kısayol. v8: kısayol exe'yi `--port <port>` ile çalıştırır; uygulama kapalıysa başlatır, açıksa yalnız paneli açar (Y-5). | Kısayol seçilen portu kullanır. | 🧪 masaüstü · 🟡 Başlat |
 | K-9 | Kurulum sonunda "Paneli tarayıcıda aç". | Sessiz kurulumda açılmaz. | 🟡 |
 
-### 3.2 Windows servisi
+### 3.2 Windows servisi (❌ v8.0'da kaldırıldı — servis kurmak yönetici ister; yerine Y-4)
 
 | No | İster | Kabul ölçütü | Durum |
 |---|---|---|---|
-| S-1 | Windows servisi; pencere/konsol yok. | `services.msc`'de `KompresorIzleme`. | 🧪 |
-| S-2 | Oturum açılmadan otomatik başlar. | Başlangıç: Otomatik; hesap: LocalSystem. | 🧪 |
-| S-3 | Uygulama çökerse/kapanırsa 5 sn sonra kendiliğinden başlar. | Görev Yöneticisi'nden öldürülünce birkaç sn'de geri gelir. | 🧪 |
-| S-4 | NSSM çökerse Windows yeniden başlatır. | `sc failure KompresorIzleme reset= 86400 actions= restart/5000/restart/5000/restart/30000` | 🧪 |
-| S-5 | Durdurmak/kaldırmak yönetici ister. | Normal kullanıcı servisi durduramaz. | 🟡 (Windows varsayılan servis izinleri) |
-| S-6 | Elle durdur/başlat. | `net stop/start KompresorIzleme` (yönetici). | 🟡 |
-| S-7 | Port servise ortam değişkeniyle verilir; geçersizse varsayılan. | `KOMPRESOR_IZLEME_PORT` geçersiz → 8990. | ✅ kod · 🧪 exe |
+| S-1 | Windows servisi; pencere/konsol yok. | `services.msc`'de `KompresorIzleme`. | ❌ |
+| S-2 | Oturum açılmadan otomatik başlar. | Başlangıç: Otomatik; hesap: LocalSystem. | ❌ |
+| S-3 | Uygulama çökerse/kapanırsa 5 sn sonra kendiliğinden başlar. | Görev Yöneticisi'nden öldürülünce birkaç sn'de geri gelir. | ❌ |
+| S-4 | NSSM çökerse Windows yeniden başlatır. | `sc failure KompresorIzleme reset= 86400 actions= restart/5000/restart/5000/restart/30000` | ❌ |
+| S-5 | Durdurmak/kaldırmak yönetici ister. | Normal kullanıcı servisi durduramaz. | ❌ |
+| S-6 | Elle durdur/başlat. | `net stop/start KompresorIzleme` (yönetici). | ❌ |
+| S-7 | Port ortam değişkeniyle (`KOMPRESOR_IZLEME_PORT`) veya v8'den beri `--port` argümanıyla verilir; geçersizse varsayılan. | Geçersiz → 8990; `--port` ortam değişkenini ezer. | ✅ kod · 🧪 exe |
 
 ### 3.3 Veri
 
 | No | İster | Kabul ölçütü | Durum |
 |---|---|---|---|
-| V-1 | Ayar/kayıt `C:\ProgramData\KompresorIzleme` altında; program klasöründe değil. | `_MEIPASS`'a yazılmaz; yeniden başlatmada ayarlar kaybolmaz. | ✅ kod · 🧪 exe |
+| V-1 | Ayar/kayıt program klasöründe değil, veri klasöründe. v8: `%LOCALAPPDATA%\KompresorIzleme` (v7'de `C:\ProgramData\KompresorIzleme` idi). | `_MEIPASS`'a yazılmaz; yeniden başlatmada ayarlar kaybolmaz. | ✅ kod · 🧪 exe |
 | V-2 | Veri yolu `KOMPRESOR_IZLEME_DATA` ile değiştirilebilir. | Testlerde geçici klasör kullanılabilir. | ✅ |
 
 ### 3.4 Bu projede isterlere ek olarak yapılanlar
 
 | No | Ek | Gerekçe |
 |---|---|---|
-| E-1 | Kurulum seçilen port için Windows Güvenlik Duvarı gelen kuralı ekler (`KompresorIzleme`), kaldırmada siler. | C-4: ağdaki PC'ler paneli açabilsin. |
+| E-1 | ❌ v8: güvenlik duvarı kuralı eklenmez (yönetici ister). Diğer PC'lerden erişim için Windows ilk açılışta izin sorabilir; IT engellediyse panel yalnız o PC'den açılır. | C-4 artık IT'ye bağlı. |
 | E-2 | Kurulum sonunda TwinCAT ADS (`TcAdsDll.dll`) yoksa bilgi verir (sessizde yalnız loga). | pyads Windows'ta bu DLL olmadan PLC'ye bağlanamaz; K-1 ile çelişen tek dış bağımlılık. |
-| E-3 | Kurulum servisi başlatıp `/healthz` yanıtını 45 sn bekler; yanıt yoksa uyarır. | Port çakışması gibi sorunları kurulumda görmek. |
+| E-3 | Kurulum uygulamayı başlatıp `/healthz` yanıtını 45 sn bekler; yanıt yoksa uyarır. | Port çakışması gibi sorunları kurulumda görmek. |
 | E-4 | Güncellemede eski `_internal` klasörü silinir. | Eski sürüm modül kalıntıları kalmasın. |
-| E-5 | Kaldırmada `ProgramData\KompresorIzleme` **silinmez**. | Ayar, harita ve kayıtlar korunur. |
-| E-6 | Servis çıktısı `logs\service.log`'a, 10 MB'da döndürülerek yazılır. | Disk dolmasın, hata ayıklanabilsin. |
-| E-7 | `/healthz` sürüm döner; `/api/state` → `app` (sürüm, veri klasörü). | Sahada hangi sürümün kurulu olduğunu görmek. |
-| E-8 | Önce Ctrl+C ile düzgün kapatma (10 sn), sonra zorla. | CSV kaydı düzgün kapansın. |
+| E-5 | Kaldırmada veri klasörü (`%LOCALAPPDATA%\KompresorIzleme`) **silinmez**. | Ayar, harita ve kayıtlar korunur. |
+| E-6 | ❌ v8: `service.log` yok. Konsolsuz exe'nin yakalanmamış hata çıktısı `logs\console.log`'a gider; uygulama logu `system.log`. | Hata ayıklanabilsin. |
+| E-7 | `/healthz` uygulama adı (`app`) ve sürüm döner; `/api/state` → `app` (sürüm, veri klasörü). | Sahada hangi sürümün kurulu olduğunu görmek. |
+| E-8 | ❌ v8: NSSM yok; güncelleme/kaldırmada süreç `taskkill /F` ile kapatılır. CSV saatlik dosyalara yazıldığından en çok son satırlar etkilenir. | |
+
+### 3.5 Yöneticisiz kurulum (v8.0 isteği, 2026-12-01)
+
+| No | İster | Kabul ölçütü | Durum |
+|---|---|---|---|
+| Y-1 | `kur.exe` **yönetici yetkisi istemez**; UAC penceresi çıkmaz. Makine geneline (HKLM, Program Files, ProgramData, servis, güvenlik duvarı) yazmaz. | `PrivilegesRequired=lowest`; Inno logunda `Administrative install mode: No`. | ✅ kur.iss testi · 🧪 log · 🟡 gerçek kısıtlı PC'de elle |
+| Y-2 | Program `%LOCALAPPDATA%\Programs\KompresorIzleme`, veri `%LOCALAPPDATA%\KompresorIzleme`. | | ✅ kod · 🧪 |
+| Y-3 | Exe pencere/konsol açmaz (PyInstaller `console=False`). | | 🟡 |
+| Y-4 | Windows oturumu açılınca tarayıcı açmadan arka planda başlar (kullanıcının Başlangıç klasöründe `--background` kısayolu). Servis olmadığından **oturum açılmadan çalışmaz** ve çökünce kendiliğinden yeniden başlamaz. | Başlangıç kısayolu uygulamayı başlatır. | 🧪 |
+| Y-5 | Tek kopya: aynı portta zaten çalışıyorsa yeni kopya başlamaz, yalnız panel açılır. | İkinci exe hemen 0 ile çıkar. | ✅ (`tests/test_app_info.py`) · 🧪 exe |
+| Y-6 | **Taşınabilir zip** (kurulumsuz): zip'i aç, `KompresorIzleme.exe`'yi çalıştır. | Release'te `KompresorIzleme-tasinabilir.zip`. | 🧪 derleme |
+
+Bilinen sınırlar: kod imzası olmayan exe'yi IT'nin AppLocker/SmartScreen kuralları engelleyebilir (meşru
+aşma yolu yok; IT'den istisna istenir). Gerçek PLC için gereken TwinCAT ADS kurulumu yönetici ister;
+tezgâh PC'sinde kurulu olduğu varsayılır.
+
+### 3.6 GitHub: derleme, indirme, dal düzeni (v8.0 isteği, 2026-12-01)
+
+| No | İster | Kabul ölçütü | Durum |
+|---|---|---|---|
+| G-1 | `.exe` GitHub'da üretilir; **telefondan ve tarayıcıdan girişsiz indirilebilir**. | `main`'e her başarılı derlemede `son-surum` Release'i güncellenir; sabit adres `…/releases/latest/download/kur.exe` (ve `…/KompresorIzleme-tasinabilir.zip`). | 🧪 |
+| G-2 | Değişiklikler hep `main`'de olur. AI `claude/*` dalına iter; CI geçerse dal **otomatik `main`'e merge** edilir. `.github/workflows` değiştiren commit'leri GitHub otomatik merge'e izin vermez; onları AI doğrudan `main`'e iter (kullanıcı izni var). | | 🧪 |
+| G-3 | Kodu etkileyen her istek bu belgeye işlenir ve tüm AI araçları bunu otomatik okur (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/`). CI, kod değişip bu belge değişmezse uyarır. | | ✅ belgeler · 🧪 CI uyarısı |
 
 ---
 
@@ -189,4 +219,18 @@ Uygulamanın ayrıntısı: `docs/WINDOWS_PAKETLEME.md`.
 |---|---|---|
 | S-1 | Örnek haritanın son 7 sütunundaki (RPM 51000 → 102000, her noktada farklı) seri **tasarım/çalışma hattı** mı, yoksa **gerçek surge noktaları** mı? | Surge noktalarıysa surge çizgisi bu seriden alınmalı (`map_parser.TableMap.build`). Şu an çalışma hattı varsayılıyor. |
 | S-2 | Sahadaki gerçek PLC sembol adları, tipleri ve birimleri | `storage_manager.default_config()` örnek semboller içerir (`MAIN.fMassFlow1` …); sahada arayüzden girilecek. |
-| S-3 | Panel yalnız yerel ağda mı açılmalı, güvenlik duvarı kuralı hangi ağ profillerinde olmalı? | Şu an tüm profiller. |
+| S-3 | ~~Güvenlik duvarı kuralı hangi ağ profillerinde olmalı?~~ v8'de kural yok; diğer PC'lerden erişim IT'nin güvenlik duvarı ayarına bağlı. | Kapandı (v8). |
+
+---
+
+## 8. İstek günlüğü
+
+Kodu etkileyen her kullanıcı isteği buraya **tarih + özet + ilgili ister numaraları** ile eklenir
+(en yeni en altta). Kural: `CLAUDE.md` §0.1. Eski istekler (v1–v7) §2–§4'te toplu halde.
+
+| Tarih | İstek (kullanıcının sözleriyle özet) | İsterler | Sürüm |
+|---|---|---|---|
+| 2026-12-01 | GitHub'da `.exe` yapılsın; telefon uygulamasından ve tarayıcıdan indirilebilsin. | G-1 | 8.0.0 |
+| 2026-12-01 | Değişiklikler hep `main`'de olsun ya da her değişiklikten sonra otomatik merge olsun. | G-2 | 8.0.0 |
+| 2026-12-01 | PC'ler IT tarafından kısıtlı; `.exe`'nin kurulması ve çalışması admin yetkisine takılmasın. | Y-1..Y-6 (K-2, S-*, E-1, V-1 değişti) | 8.0.0 |
+| 2026-12-01 | Kodu etkileyen her istek GitHub'da bir belgede olsun ve bu belge projede çalışan her AI'ı otomatik bilgilendirsin. | G-3 | 8.0.0 |

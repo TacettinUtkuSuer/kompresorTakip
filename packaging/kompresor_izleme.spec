@@ -5,12 +5,13 @@
 # Çıktı: dist/KompresorIzleme/KompresorIzleme.exe  (+ _internal/ klasörü)
 #
 # Neden onedir (tek dosya değil)?  Onefile exe her açılışta kendini geçici klasöre açar;
-# servis olarak her yeniden başlatmada bu tekrarlanır, çökmede C:\Windows\Temp'te _MEI
-# klasörleri birikir ve antivirüsler daha sık takılır. Kullanıcıya giden TEK dosya zaten
+# açılış yavaşlar, çökmede %TEMP%'te _MEI klasörleri birikir ve antivirüsler
+# daha sık takılır. Kullanıcıya giden TEK dosya zaten
 # Inno Setup'ın ürettiği kur.exe'dir (ister K-1).
 #
-# console=True bilinçli: NSSM servisi oturum 0'da çalıştırır, pencere görünmez (ister S-1);
-# stdout/stderr NSSM tarafından ProgramData\KompresorIzleme\logs\service.log'a yazılır.
+# console=False: v8'den beri servis yok; exe kullanıcı oturumunda arka planda çalışır ve
+# pencere açmamalıdır (ister Y-3). stdout/stderr run_server.py tarafından
+# %LOCALAPPDATA%\KompresorIzleme\logs\console.log'a yönlendirilir.
 import os
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
@@ -64,7 +65,7 @@ exe = EXE(
     exclude_binaries=True,
     name="KompresorIzleme",
     icon=os.path.join(ROOT, "assets", "app.ico"),
-    console=True,
+    console=False,          # pencere/konsol açılmaz (ister Y-3)
     upx=False,
     debug=False,
     strip=False,

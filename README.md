@@ -4,8 +4,8 @@ Test tezgâhındaki bir kompresörün **anlık çalışma noktasını kompresör
 gösteren** ve **Surge / Choke sınırına yaklaşınca uyaran** web paneli.
 
 Veriler Beckhoff TwinCAT PLC'den okunur (`pyads`). Panel tarayıcıda açılır; aynı ağdaki her
-bilgisayardan izlenebilir. Windows'a tek bir `kur.exe` ile kurulur ve arka planda **Windows
-servisi** olarak çalışır: bilgisayar açılınca kendiliğinden başlar, çökerse kendini yeniden başlatır.
+bilgisayardan izlenebilir. Windows'a tek bir `kur.exe` ile **yönetici yetkisi gerekmeden** kurulur
+ve pencere açmadan arka planda çalışır; Windows oturumu açılınca kendiliğinden başlar.
 
 ![sürüm](https://img.shields.io/badge/sürüm-7.0.0-0ea5e9)
 
@@ -46,27 +46,37 @@ servisi** olarak çalışır: bilgisayar açılınca kendiliğinden başlar, ç�
 
 ## 2. Kurulum (Windows)
 
-**Gereken:** Windows 10/11 64-bit ve yönetici yetkisi. Python vb. gerekmez.
+**Gereken:** Windows 10/11 64-bit. **Yönetici yetkisi gerekmez**, Python vb. gerekmez.
 Gerçek PLC'den veri okumak için ayrıca **Beckhoff TwinCAT ADS** kurulu olmalı (bkz. [§7](#7-plc-bağlantısı)).
 
-1. `kur.exe`'yi alın: GitHub'da **Releases** sayfasından ya da **Actions** → son başarılı çalıştırma →
-   **Artifacts → kur-exe**.
-2. Çift tıklayın, yönetici iznini onaylayın.
-3. Port sayfasında varsayılan **8990** yazılıdır; değiştirmeyecekseniz **İleri**'ye basın.
-4. Bitişte "Paneli tarayıcıda aç" seçiliyse panel açılır. Sonra masaüstündeki
-   **Kompresör Harita İzleme** kısayolunu kullanın (`http://localhost:8990`).
-   Başka bir bilgisayardan: `http://<bu-pc-nin-ip-adresi>:8990`.
+**İndirme** (telefondan veya tarayıcıdan, GitHub hesabı gerekmez; her zaman en son sürüm):
+
+- Kurulum: <https://github.com/TacettinUtkuSuer/kompresorTakip/releases/latest/download/kur.exe>
+- Kurulumsuz (taşınabilir): <https://github.com/TacettinUtkuSuer/kompresorTakip/releases/latest/download/KompresorIzleme-tasinabilir.zip>
+
+Bu dosyalar `main` dalındaki her başarılı derlemede GitHub tarafından otomatik yenilenir
+(Releases → **son-surum**).
+
+1. `kur.exe`'yi çift tıklayın (yönetici izni sorulmaz).
+2. Port sayfasında varsayılan **8990** yazılıdır; değiştirmeyecekseniz **İleri**'ye basın.
+3. Bitişte "Paneli tarayıcıda aç" seçiliyse panel açılır. Sonra masaüstündeki
+   **Kompresör Harita İzleme** kısayolunu kullanın: uygulama kapalıysa başlatır, açıksa paneli açar.
+   Başka bir bilgisayardan: `http://<bu-pc-nin-ip-adresi>:8990` (Windows güvenlik duvarı izin verirse).
+
+**Taşınabilir zip:** Zip'i bir klasöre açın, `KompresorIzleme.exe`'yi çalıştırın; panel tarayıcıda açılır.
+Oturum açılınca kendiliğinden başlamaz.
 
 | Bilmeniz gereken | |
 |---|---|
-| Program nereye kurulur | `C:\Program Files\KompresorIzleme` |
-| Ayar, harita, kayıt, loglar | `C:\ProgramData\KompresorIzleme` (kaldırınca **silinmez**) |
-| Servis adı | `KompresorIzleme` (`services.msc`'de "Kompresör Harita İzleme") |
+| Program nereye kurulur | `%LOCALAPPDATA%\Programs\KompresorIzleme` (yalnız o kullanıcı için) |
+| Ayar, harita, kayıt, loglar | `%LOCALAPPDATA%\KompresorIzleme` (kaldırınca **silinmez**) |
+| Ne zaman çalışır | Windows oturumu açılınca arka planda başlar (Başlangıç klasöründeki kısayol). Oturum kapalıyken çalışmaz. |
+| Kapanırsa / çökerse | Masaüstü kısayoluna tıklayın; yeniden başlar. |
+| Durdurmak | Görev Yöneticisi → `KompresorIzleme.exe` → Görevi sonlandır |
 | Portu değiştirmek | `kur.exe`'yi tekrar çalıştırıp yeni portu girin |
 | Güncellemek | Yeni `kur.exe`'yi çalıştırın; ayarlar ve port korunur |
-| Durdurmak / başlatmak | Yönetici komut satırında `net stop KompresorIzleme` / `net start KompresorIzleme` |
 | Kaldırmak | Ayarlar → Uygulamalar → Kompresör Harita İzleme → Kaldır |
-| Sessiz kurulum (BT ekipleri) | `kur.exe /VERYSILENT /SUPPRESSMSGBOXES /PORT=9000` |
+| Sessiz kurulum | `kur.exe /VERYSILENT /SUPPRESSMSGBOXES /PORT=9000` |
 
 Sorun giderme ve kurulumun ayrıntıları: [docs/WINDOWS_PAKETLEME.md](docs/WINDOWS_PAKETLEME.md).
 
@@ -208,7 +218,7 @@ Histerezis (varsayılan %0.5) alarmın sınırda titremesini önler. Olaylar **A
 
 - **Eksen ölçeğini kilitle:** canlı veri gelirken grafik zıplamaz. "Görünümü sabitle" fareyle
   yakınlaştırdığınız aralığı kilitler; min/maks elle de girilebilir.
-- **CSV kaydı:** `C:\ProgramData\KompresorIzleme\records\kayit_YYYYMMDD_HH.csv` (saatlik dosya).
+- **CSV kaydı:** `%LOCALAPPDATA%\KompresorIzleme\records\kayit_YYYYMMDD_HH.csv` (saatlik dosya).
 - **Disk temizliği:** 7 günden eski ve toplam 500 MB'ı aşan kayıt/log dosyaları en eskiden başlanarak
   silinir (değerler ayarlanabilir; açık dosyaya dokunulmaz).
 
@@ -242,11 +252,13 @@ Ortam değişkenleri: `KOMPRESOR_IZLEME_PORT` (8990), `KOMPRESOR_IZLEME_DATA` (v
 **Windows kurulum dosyasını üretmek** (Windows'ta; Python 3.11 ve Inno Setup 6 gerekir):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1     # -> Output\kur.exe
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1     # -> Output\kur.exe + taşınabilir zip
 ```
 
 **Otomatik derleme:** GitHub'a her push'ta Actions testleri çalıştırır, `kur.exe`'yi üretir, kurup
-kaldırarak dener. `v7.0.0` gibi bir etiket itildiğinde `kur.exe` Releases'a eklenir.
+kaldırarak dener. AI'ın `claude/*` dalları testler geçince otomatik `main`'e merge edilir; `main`'deki
+her başarılı derleme **son-surum** Release'ini (yukarıdaki indirme adresleri) yeniler.
+`v8.0.0` gibi bir etiket itildiğinde ayrıca sürümlü bir Release oluşur.
 
 **Linux / Docker (alternatif):** `docker compose up -d --build` → `http://<sunucu>:8000`.
 Linux'ta pyads kendi ADS router'ını kullanır; PLC tarafında sunucu için route gerekir.
@@ -274,7 +286,7 @@ Linux'ta pyads kendi ADS router'ını kullanır; PLC tarafında sunucu için rou
 | `app_info.py` | Uygulama adı, sürüm, port ve klasör kuralları |
 | `static/` | Tarayıcı arayüzü (HTML, JS, CSS) |
 | `samples/` | Örnek haritalar ve yoğunluk tabloları |
-| `packaging/` | Windows kurulum dosyası üretimi (PyInstaller, Inno Setup, NSSM) |
+| `packaging/` | Windows kurulum dosyası üretimi (PyInstaller, Inno Setup) |
 | `tests/` | Otomatik testler |
 | `docs/` | Ayrıntılı belgeler (çoğu AI asistanlar için yazılmıştır) |
 | `CLAUDE.md`, `AGENTS.md` | AI kodlama asistanları için çalışma talimatı |
@@ -315,7 +327,7 @@ git commit -m "Kompresör Harita İzleme 7.0.0"
 git remote add origin https://github.com/<kullanıcı>/<depo>.git
 git push -u origin main
 ```
-İlk push'ta Actions çalışır; **Actions** sekmesinden sonucu ve `kur-exe` çıktısını görebilirsiniz.
+İlk push'ta Actions çalışır; **Actions** sekmesinden sonucu, **Releases**'tan `kur.exe`'yi görebilirsiniz.
 
 **Devralan kişi:**
 
@@ -324,11 +336,15 @@ git push -u origin main
 3. Klasörde Claude Code'u başlatın. İlk mesaj olarak örneğin
    *"docs/DURUM.md'ye göre kaldığımız yer ne, sıradaki iş ne?"* yazın (`CODE` olmadan: yalnız özetler).
 4. Kaldığımız yer, doğrulanmamış konular ve açık sorular `docs/DURUM.md`'dedir.
+5. Kodu etkileyen her isteğiniz AI tarafından `docs/ISTERLER.md` → "İstek günlüğü"ne işlenir; Claude Code,
+   Codex, Copilot, Cursor ve Gemini bu kuralı kendi talimat dosyalarından otomatik okur.
 
 ---
 
 ## 12. Bilinen sınırlar
 
 - Gerçek PLC için panel PC'sinde TwinCAT ADS gerekir.
-- `kur.exe` dijital olarak imzalı değildir; Windows "tanınmayan yayımcı" uyarısı gösterebilir.
+- `kur.exe` dijital olarak imzalı değildir; Windows "tanınmayan yayımcı" uyarısı gösterebilir. IT'nin
+  uygulama kısıtlaması (AppLocker vb.) imzasız exe'yi engelliyorsa IT'den istisna istemek gerekir.
+- Windows servisi değildir (yönetici gerektirmesin diye): oturum açılmadan çalışmaz, çökerse kendiliğinden dönmez.
 - Gerçek bir TwinCAT PLC ile ve temiz bir Windows PC'de henüz denenmedi (bkz. `docs/DURUM.md`).

@@ -1,7 +1,10 @@
-# Windows paketleme, kurulum ve servis
+# Windows paketleme ve kurulum (yöneticisiz, v8)
 
 Bu belge `kur.exe`'nin nasıl üretildiğini, kurulumun ne yaptığını ve sahada sorun gidermeyi anlatır.
-İster listesi ve durumları: `docs/ISTERLER.md` §3.
+İster listesi ve durumları: `docs/ISTERLER.md` §3 (özellikle §3.5 Y-*, §3.6 G-*).
+
+> v8.0'dan beri **yönetici yetkisi gerekmez** (IT kısıtlı PC'ler). Windows servisi, NSSM, güvenlik
+> duvarı kuralı ve ProgramData kullanılmaz. v7 kurulumu hiç dağıtılmadığı için göç adımı yoktur.
 
 ## 1. Değerler
 
@@ -9,76 +12,79 @@ Bu belge `kur.exe`'nin nasıl üretildiğini, kurulumun ne yaptığını ve saha
 |---|---|---|
 | Uygulama / klasör / exe | `KompresorIzleme` / `KompresorIzleme.exe` | `app_info.py`, `packaging/kur.iss` |
 | Görünen ad | Kompresör Harita İzleme | aynı |
-| Servis adı | `KompresorIzleme` | aynı |
 | Varsayılan port | 8990 (Bench Monitor 8989 ile çakışmasın diye) | aynı |
-| Port ortam değişkeni | `KOMPRESOR_IZLEME_PORT` | aynı |
-| Veri ortam değişkeni | `KOMPRESOR_IZLEME_DATA` (yoksa `DATA_DIR`, yoksa ProgramData) | `app_info.py` |
+| Port | `--port` argümanı > `KOMPRESOR_IZLEME_PORT` > 8990 | `run_server.py`, `app_info.py` |
+| Veri ortam değişkeni | `KOMPRESOR_IZLEME_DATA` (yoksa `DATA_DIR`, yoksa `%LOCALAPPDATA%\KompresorIzleme`) | `app_info.py` |
 | Dinlenen adres | `KOMPRESOR_IZLEME_HOST`, varsayılan `0.0.0.0` | `app_info.py` |
-| Program klasörü | `C:\Program Files\KompresorIzleme` | `kur.iss` |
-| Veri klasörü | `C:\ProgramData\KompresorIzleme` | `app_info.py` |
+| Program klasörü | `%LOCALAPPDATA%\Programs\KompresorIzleme` | `kur.iss` (`{userpf}`) |
+| Veri klasörü | `%LOCALAPPDATA%\KompresorIzleme` | `app_info.py` |
 | Inno AppId | `{8F3C2A51-6B7D-4E2C-9A1F-3D5E7B9C0A12}` — **değiştirme** | `kur.iss` |
 
-## 2. Derleme
+## 2. Derleme ve indirme
 
 ### GitHub Actions (önerilen)
 `.github/workflows/windows-build.yml` her push'ta çalışır: `packaging/build.ps1` → `smoke_exe.ps1` →
-`smoke_installer.ps1`. Çıktı, çalıştırmanın **Artifacts** bölümünde `kur-exe`.
-Sürüm yayınlamak için:
+`smoke_installer.ps1`. Sonra:
+
+- `claude/*` dalıysa ve hepsi geçtiyse dal **`main`'e otomatik merge** edilir. `.github/workflows`
+  değiştiren commit'leri GitHub `GITHUB_TOKEN` ile merge ettirmez; onlar elle `main`'e itilir.
+- `main` ise **son-surum** Release'i güncellenir. Sabit, girişsiz indirme adresleri (telefon dahil):
+  - <https://github.com/TacettinUtkuSuer/kompresorTakip/releases/latest/download/kur.exe>
+  - <https://github.com/TacettinUtkuSuer/kompresorTakip/releases/latest/download/KompresorIzleme-tasinabilir.zip>
+- `v*` etiketi itilirse ayrıca sürümlü Release (etiket `app_info.APP_VERSION` ile aynı olmalı):
 
 ```bash
-git tag v7.0.0 && git push origin v7.0.0     # kur.exe Releases sayfasına eklenir
+git tag v8.0.0 && git push origin v8.0.0
 ```
-Etiket, `app_info.APP_VERSION` ile aynı olmalı.
+
+Her çalıştırmanın **Artifacts** bölümünde de `kurulum` (kur.exe + zip) ve `ci-logs` bulunur.
 
 > Fork edilmiş depolarda Actions varsayılan olarak kapalıdır: fork'ta **Actions** sekmesinden etkinleştirin.
 
 ### Kendi Windows PC'nizde
-Gerekenler: Python 3.11 (64-bit), Inno Setup 6, internet.
+Gerekenler: Python 3.11 (64-bit), Inno Setup 6, internet (pip).
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1          # Output\kur.exe
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1          # Output\kur.exe + taşınabilir zip
 powershell -ExecutionPolicy Bypass -File packaging\smoke_exe.ps1      # kurmadan exe testi
 ```
-İnternet yoksa: `nssm.exe` (NSSM 2.24-101, win64) dosyasını elle `packaging\bin\` içine koyun.
 
 ## 3. Kurulumun yaptıkları (sırayla)
 
-1. Yönetici izni ister (UAC). Geçersiz `/PORT=` verilmişse başlamaz.
+1. Yönetici izni **istemez** (`PrivilegesRequired=lowest`). Geçersiz `/PORT=` verilmişse başlamaz.
 2. Port sayfası: `/PORT=` > önceki kurulumun portu > 8990.
-3. Servis varsa durdurur; açık kalmış exe'yi kapatır.
-4. Eski `_internal` klasörünü siler, yeni dosyaları `Program Files\KompresorIzleme`'ye kopyalar (`nssm.exe` dahil).
-5. NSSM ile servisi kurar ya da günceller:
-   `Application`, `AppDirectory`, `DisplayName`, `Description`, `ObjectName LocalSystem`,
-   `Start SERVICE_AUTO_START`, `AppEnvironmentExtra KOMPRESOR_IZLEME_PORT=<port>`,
-   `AppExit Default Restart`, `AppRestartDelay 5000`, `AppStopMethodConsole 10000`,
-   `AppStdout/AppStderr → ProgramData\KompresorIzleme\logs\service.log` (10 MB'da döner).
-6. `sc failure ... restart/5000/restart/5000/restart/30000` ve `sc failureflag ... 1`.
-7. Güvenlik duvarı: `KompresorIzleme` adlı gelen TCP kuralı (seçilen port).
-8. Servisi başlatır, `http://127.0.0.1:<port>/healthz` yanıtını 45 sn bekler.
-9. Masaüstü ve Başlat menüsüne `.url` kısayolları; TwinCAT ADS yoksa bilgi mesajı.
-10. Bitişte "Paneli tarayıcıda aç" (sessiz kurulumda yok).
+3. Çalışan `KompresorIzleme.exe`'yi kapatır (`taskkill`; kullanıcı kendi sürecini kapatabilir).
+4. Eski `_internal` klasörünü siler, dosyaları `%LOCALAPPDATA%\Programs\KompresorIzleme`'ye kopyalar.
+5. Kısayollar (hepsi exe'yi `--port <port>` ile çalıştırır):
+   masaüstü, Başlat menüsü (+ Kaldır) ve **Başlangıç** klasörü (`--background`: oturum açılınca tarayıcısız başlar).
+6. Uygulamayı başlatır, `http://127.0.0.1:<port>/healthz` yanıtını 45 sn bekler.
+7. TwinCAT ADS yoksa bilgi mesajı; bitişte "Paneli tarayıcıda aç" (sessiz kurulumda yok).
 
-Kaldırma: servisi durdurur ve siler, güvenlik duvarı kuralını ve kısayolları siler.
-**`C:\ProgramData\KompresorIzleme` korunur** (ayar, harita, kayıt). Tamamen temizlemek için elle silin.
+Kaldırma: çalışan exe'yi kapatır, programı ve kısayolları siler.
+**`%LOCALAPPDATA%\KompresorIzleme` korunur** (ayar, harita, kayıt). Tamamen temizlemek için elle silin.
+
+Exe davranışı (`run_server.py`): pencere açmaz; aynı portta zaten çalışıyorsa yenisi başlamaz;
+`--background` yoksa panel hazır olunca varsayılan tarayıcıda açılır.
 
 ## 4. Sahada kullanım
 
-| İş | Komut (yönetici PowerShell/CMD) |
+| İş | Nasıl |
 |---|---|
-| Durum | `sc query KompresorIzleme` veya `services.msc` |
-| Durdur / başlat | `net stop KompresorIzleme` / `net start KompresorIzleme` |
+| Başlat / paneli aç | Masaüstündeki **Kompresör Harita İzleme** kısayolu |
+| Durdur | Görev Yöneticisi → `KompresorIzleme.exe` → Görevi sonlandır (veya `taskkill /IM KompresorIzleme.exe /F`) |
 | Portu değiştir | `kur.exe`'yi tekrar çalıştırıp yeni portu girin (veya `kur.exe /SILENT /PORT=9100`) |
-| Sessiz kurulum | `kur.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PORT=9000 /LOG=C:\kur.log` |
-| Sessiz kaldırma | `"C:\Program Files\KompresorIzleme\unins000.exe" /VERYSILENT` |
-| Servis ayarlarını görmek | `"C:\Program Files\KompresorIzleme\nssm.exe" edit KompresorIzleme` |
+| Sessiz kurulum | `kur.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PORT=9000 /LOG=%TEMP%\kur.log` |
+| Sessiz kaldırma | `"%LOCALAPPDATA%\Programs\KompresorIzleme\unins000.exe" /VERYSILENT` |
+| Kurulumsuz | Taşınabilir zip'i açıp `KompresorIzleme.exe` (isteğe bağlı `--port 9000`) |
 
 ## 5. Sorun giderme
 
 | Belirti | Bakılacak yer / çözüm |
 |---|---|
-| Panel açılmıyor | `C:\ProgramData\KompresorIzleme\logs\service.log` (exe çıktısı, Python hataları) ve `system.log` (uygulama). |
-| `service.log`'da "address already in use" / errno 10048 | Port dolu: `netstat -ano | findstr :8990` ile süreci bulun veya kurulumu farklı portla tekrar çalıştırın. |
-| Servis sürekli yeniden başlıyor | `service.log`'daki ilk hata; genelde eksik gizli import (PyInstaller) → spec'e `hiddenimports` ekleyip yeniden derleyin. |
-| Başka PC'den açılmıyor | Güvenlik duvarı kuralı (`wf.msc` → `KompresorIzleme`), ağ profili, adres `http://<pc-ip>:<port>`. |
+| Panel açılmıyor | `%LOCALAPPDATA%\KompresorIzleme\logs\console.log` (Python hataları) ve `system.log` (uygulama). |
+| Logda "address already in use" / errno 10048 | Port başka programda: `netstat -ano \| findstr :8990` ile bulun veya kurulumu farklı portla tekrar çalıştırın. |
+| Exe hemen kapanıyor | `console.log`'daki ilk hata; genelde eksik gizli import (PyInstaller) → spec'e `hiddenimports` ekleyip yeniden derleyin. |
+| Exe hiç açılmıyor / "yöneticiniz engelledi" | IT uygulama kısıtlaması (AppLocker/WDAC) imzasız exe'yi engelliyor. Meşru çözüm: IT'den `%LOCALAPPDATA%\Programs\KompresorIzleme` için istisna. |
+| Başka PC'den açılmıyor | Windows ilk açılışta güvenlik duvarı izni sorar; yönetici olmadan kalıcı kural eklenemez. IT'den 8990/TCP gelen izni isteyin. Adres `http://<pc-ip>:<port>`. |
 | Üst barda "pyads yüklenemedi" | TwinCAT ADS kurulu değil (`TcAdsDll.dll` yok). Yalnız simülasyon çalışır. |
 | "PLC bağlantı yok", ADS hatası 6/7/1861 | TwinCAT route yok veya AMS Net ID/port yanlış. Aşağıya bakın. |
 | SmartScreen uyarısı | `kur.exe` imzasız; "Ek bilgi → Yine de çalıştır". |
@@ -91,8 +97,8 @@ Kaldırma: servisi durdurur ve siler, güvenlik duvarı kuralını ve kısayolla
    arayüzdeki "Yerel AMS Net ID" alanı yalnız Linux'ta kullanılır.
 3. Panelde **Ayarlar → PLC & Kanallar**: AMS Net ID, port (TC3 runtime 1: 851), kanal sembolleri;
    "Simülasyon modu"nu kapatın; **Uygula & Kaydet**.
-4. Servis `LocalSystem` olarak çalışır; TwinCAT router'ı yerel bir Windows servisi olduğundan erişim sorunu beklenmez
-   (sahada doğrulanmadı).
+4. Uygulama oturum açan kullanıcı olarak çalışır; yerel TwinCAT ADS router'ına erişim için yönetici
+   gerekmemesi beklenir (sahada doğrulanmadı).
 
 ## 7. Bu şablonu başka bir projede kullanmak
 

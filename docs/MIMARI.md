@@ -3,7 +3,7 @@
 ## 1. Süreç ve thread yapısı
 
 ```
-KompresorIzleme.exe (PyInstaller, onedir)  ← NSSM servisi (LocalSystem, otomatik, çökünce 5 sn'de yeniden)
+KompresorIzleme.exe (PyInstaller, onedir, konsolsuz)  ← kullanıcının Başlangıç kısayolu (--background); servis yok
 └─ run_server.py: log kur → uvicorn.run(main.app, workers=1)
    ├─ asyncio döngüsü
    │   ├─ Runtime.live_loop()       refresh_hz (vars. 5 Hz): tick() → WebSocket yayını
@@ -92,9 +92,9 @@ Yeni ayar eklerken: `default_config` → `validate_config` → arayüz (`renderP
 ```
 Program (salt okunur)   app_info.resource_dir()   exe: C:\Program Files\KompresorIzleme\_internal
    static/, samples/
-Veri (yazılabilir)      app_info.data_dir()       exe: C:\ProgramData\KompresorIzleme
+Veri (yazılabilir)      app_info.data_dir()       exe: %LOCALAPPDATA%\KompresorIzleme
    config/active.json   presets/*.json   maps/*.txt   luts/*.csv
-   records/kayit_YYYYMMDD_HH.csv   logs/system.log*   logs/service.log* (NSSM)
+   records/kayit_YYYYMMDD_HH.csv   logs/system.log*   logs/console.log (konsolsuz exe'nin stdout/stderr'i)
 ```
 
 ## 6. Ön uç (`static/app.js`)
@@ -110,10 +110,11 @@ kapatmamak için).
 ```
 requirements.txt ─► .venv-build ─► pytest ─► PyInstaller (packaging/kompresor_izleme.spec)
                                               └► dist/KompresorIzleme/KompresorIzleme.exe + _internal/
-packaging/get_nssm.ps1 ─► packaging/bin/nssm.exe
-Inno Setup (packaging/kur.iss) ─► Output/kur.exe
-   kurulumda: servisi durdur → dosyaları kopyala → NSSM ile servis kur/güncelle (ortam: KOMPRESOR_IZLEME_PORT)
-              → sc failure → güvenlik duvarı kuralı → servisi başlat → /healthz bekle → kısayollar
+dist/KompresorIzleme ─► Output/KompresorIzleme-tasinabilir.zip
+Inno Setup (packaging/kur.iss, PrivilegesRequired=lowest) ─► Output/kur.exe
+   kurulumda (yöneticisiz): çalışan exe'yi kapat (taskkill) → %LOCALAPPDATA%\Programs\KompresorIzleme'ye kopyala
+              → masaüstü/Başlat/Başlangıç kısayolları (--port <p> [--background]) → exe'yi başlat → /healthz bekle
+GitHub Actions: build (Windows) → claude/* ise main'e merge → main ise "son-surum" Release'i
 ```
 Hepsi `packaging/build.ps1` ile; CI aynı betiği çalıştırır.
 

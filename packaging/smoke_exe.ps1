@@ -1,7 +1,8 @@
 ﻿<#
   Derlenmiş exe'nin duman testi (kurulumsuz). CI'da build.ps1'den sonra çalışır.
   Denetler: exe açılıyor mu, port/veri ortam değişkenleri (S-7, V-2), geçersiz portta varsayılana
-  düşme, statik dosyalar ve plotly.min.js (exe içinden), veri klasörüne yazma.
+  düşme, statik dosyalar ve plotly.min.js (exe içinden), veri klasörüne yazma,
+  --port argümanı ve tek kopya kuralı (Y-5). Yönetici yetkisi gerekmez.
 #>
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
@@ -15,11 +16,13 @@ function Wait-Health($port, $sec = 90) {
   }
   throw "Port $port üzerinde /healthz yanıt vermedi"
 }
-function Start-App($port, $data) {
+function Start-App($port, $data, [string[]]$extra = @()) {
   $env:KOMPRESOR_IZLEME_PORT = $port
   $env:KOMPRESOR_IZLEME_DATA = $data
   $log = Join-Path $data 'stdout.txt'; New-Item -ItemType Directory -Force $data | Out-Null
-  return Start-Process -FilePath $Exe -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  # --background: CI'da tarayıcı açılmasın
+  return Start-Process -FilePath $Exe -ArgumentList (@('--background') + $extra) -PassThru -NoNewWindow `
+    -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 }
 
 function Stop-App($proc) {
@@ -51,6 +54,12 @@ try {
     Invoke-WebRequest 'http://127.0.0.1:8991/api/export/plot1.png' -UseBasicParsing -TimeoutSec 120 -OutFile (Join-Path $data 'plot1.png') | Out-Null
     Write-Host '   PNG export (Kaleido): OK'
   } catch { Write-Warning "   PNG export çalışmadı (kritik değil): $_" }
+
+  Write-Host '   Tek kopya: aynı portta ikinci exe hemen çıkmalı (Y-5)'
+  $second = Start-App '8991' "$data-tek"
+  if (-not $second.WaitForExit(30000)) { Stop-App $second; throw 'ikinci kopya çıkmadı (tek kopya kuralı)' }
+  Invoke-RestMethod 'http://127.0.0.1:8991/healthz' | Out-Null
+  Write-Host '   OK'
 } finally { Stop-App $p }
 
 Write-Host "2) Geçersiz port ('abc') -> varsayılan $DefaultPort"
@@ -59,6 +68,12 @@ $p = Start-App 'abc' $data2
 try { Wait-Health $DefaultPort | Out-Null; Write-Host '   OK' }
 finally { Stop-App $p }
 
-Remove-Item $data, $data2 -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host '3) --port argümanı ortam değişkenini ezer (8993)'
+$data3 = "$data-3"
+$p = Start-App '8992' $data3 @('--port', '8993')
+try { Wait-Health 8993 | Out-Null; Write-Host '   OK' }
+finally { Stop-App $p }
+
+Remove-Item $data, $data2, $data3, "$data-tek" -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item Env:KOMPRESOR_IZLEME_PORT, Env:KOMPRESOR_IZLEME_DATA -ErrorAction SilentlyContinue
 Write-Host 'EXE DUMAN TESTİ GEÇTİ' -ForegroundColor Green

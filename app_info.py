@@ -13,7 +13,8 @@ Yol kuralları (isterler V-1, V-2, S-7):
   * Veri (ayar, harita, kayıt, log)   : data_dir()
         1) KOMPRESOR_IZLEME_DATA ortam değişkeni
         2) DATA_DIR ortam değişkeni (Docker/eski kurulumlarla uyum)
-        3) Windows'ta paketlenmiş exe : %ProgramData%\\KompresorIzleme
+        3) Windows'ta paketlenmiş exe : %LOCALAPPDATA%\\KompresorIzleme
+           (kullanıcı başına; yönetici yetkisi gerektirmez — ister Y-2)
         4) diğer paketlenmiş durumlar : <exe klasörü>/data
         5) kaynak koddan çalışma       : <repo>/data
   * Port                               : server_port()
@@ -27,8 +28,7 @@ from pathlib import Path
 
 APP_NAME = "KompresorIzleme"                 # klasör / exe adı (ASCII)
 APP_DISPLAY_NAME = "Kompresör Harita İzleme"  # kullanıcıya görünen ad
-SERVICE_NAME = "KompresorIzleme"             # Windows servis adı
-APP_VERSION = "7.0.0"
+APP_VERSION = "8.0.0"
 DEFAULT_PORT = 8990
 DEFAULT_HOST = "0.0.0.0"                     # ağdaki diğer PC'ler de erişebilsin
 
@@ -61,7 +61,8 @@ def data_dir(environ=None, frozen: bool | None = None, os_name: str | None = Non
     frozen = is_frozen() if frozen is None else frozen
     os_name = os.name if os_name is None else os_name
     if frozen and os_name == "nt":
-        base = env.get("ProgramData") or env.get("PROGRAMDATA") or r"C:\ProgramData"
+        base = (env.get("LOCALAPPDATA") or env.get("LocalAppData")
+                or str(Path(env.get("USERPROFILE") or Path.home()) / "AppData" / "Local"))
         return Path(base) / APP_NAME
     if frozen:
         return Path(sys.executable).resolve().parent / "data"

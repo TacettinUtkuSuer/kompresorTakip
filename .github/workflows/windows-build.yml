@@ -1,19 +1,28 @@
-# Windows kurulum dosyası (kur.exe) derleme + otomatik test.
-#  - Her push / PR'da: testler, exe derleme, exe duman testi, kur.exe derleme, kurulum duman testi
-#  - "v*" etiketi (örn. v7.0.0) itildiğinde: kur.exe GitHub Release'e eklenir
+# Windows kurulum dosyası (kur.exe) + taşınabilir zip: derleme, otomatik test, yayın, main'e otomatik merge.
+#
+#  - Her push / PR'da: testler, exe, exe duman testi, kur.exe, kurulum duman testi
+#  - claude/** dallarına push: hepsi geçerse dal main'e OTOMATİK merge edilir (ister G-2)
+#  - main'e her başarılı derleme: "son-surum" Release'i güncellenir (ister G-1). Sabit indirme adresleri:
+#       https://github.com/<sahip>/<depo>/releases/latest/download/kur.exe
+#       https://github.com/<sahip>/<depo>/releases/latest/download/KompresorIzleme-tasinabilir.zip
+#  - "v*" etiketi (örn. v8.0.0): sürümlü Release
 #  - Actions sekmesinden elle de çalıştırılabilir (workflow_dispatch)
-# Çıktı: Actions çalıştırmasının "Artifacts" bölümünde "kur-exe" (içinde kur.exe)
 name: windows-build
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "claude/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -30,7 +39,7 @@ jobs:
             requirements.txt
             requirements-dev.txt
 
-      - name: Derle (test + PyInstaller + NSSM + Inno Setup)
+      - name: Derle (test + PyInstaller + taşınabilir zip + Inno Setup)
         shell: pwsh
         run: ./packaging/build.ps1
 
@@ -38,7 +47,7 @@ jobs:
         shell: pwsh
         run: ./packaging/smoke_exe.ps1
 
-      - name: Kurulum duman testi (sessiz kur, servis, yeniden başlatma, güncelleme, kaldır)
+      - name: Kurulum duman testi (yöneticisiz kurulum, başlangıç, güncelleme, kaldır)
         shell: pwsh
         run: ./packaging/smoke_installer.ps1
 
@@ -48,7 +57,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force ci-logs | Out-Null
           Copy-Item "$env:TEMP\kur_log*.txt" ci-logs -ErrorAction SilentlyContinue
-          Copy-Item "$env:ProgramData\KompresorIzleme\logs\*" ci-logs -ErrorAction SilentlyContinue
+          Copy-Item "$env:LOCALAPPDATA\KompresorIzleme\logs\*" ci-logs -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -59,13 +68,128 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kur-exe
-          path: Output/kur.exe
+          name: kurulum
+          path: |
+            Output/kur.exe
+            Output/KompresorIzleme-tasinabilir.zip
           if-no-files-found: error
 
-      - name: Release (yalnız v* etiketlerinde)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # Kod değişip istek belgesi değişmediyse uyarır (engellemez). CLAUDE.md §0.1
+  belge-denetimi:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
         with:
-          files: Output/kur.exe
+          fetch-depth: 0
+      - name: Kod değiştiyse docs/ISTERLER.md de güncellenmiş mi?
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base="$BEFORE"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+          fi
+          changed=$(git diff --name-only "$base" HEAD)
+          echo "$changed"
+          if echo "$changed" | grep -qE '\.(py|js|html|css|iss|ps1|spec)$|^requirements'; then
+            if ! echo "$changed" | grep -qx 'docs/ISTERLER.md'; then
+              echo "::warning::Kod değişti ama docs/ISTERLER.md güncellenmedi. Kodu etkileyen her istek oraya işlenmeli (CLAUDE.md §0.1)."
+            fi
+            if ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
+              echo "::warning::Kod değişti ama CHANGELOG.md güncellenmedi."
+            fi
+          fi
+
+  # claude/** dalı testleri geçtiyse main'e merge et (G-2)
+  automerge:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/claude/')
+    runs-on: ubuntu-latest
+    outputs:
+      fast_forward: ${{ steps.merge.outputs.fast_forward }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: main'e merge
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          git merge --no-edit "$GITHUB_SHA"
+          if ! git push origin main; then
+            # GitHub, GITHUB_TOKEN ile .github/workflows değiştiren push'u reddeder.
+            echo "::error::main'e push reddedildi. Değişiklik .github/workflows içeriyorsa bu beklenir: main'e elle (veya AI ile) push edin."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo "fast_forward=true" >> "$GITHUB_OUTPUT"
+            echo "main, $GITHUB_SHA commit'ine ileri sarıldı; bu derleme yayınlanacak."
+          else
+            echo "fast_forward=false" >> "$GITHUB_OUTPUT"
+            # GITHUB_TOKEN ile yapılan push yeni workflow tetiklemez; main derlemesini elle başlat
+            gh workflow run windows-build.yml --ref main
+            echo "Merge commit oluştu; main için yeni derleme başlatıldı."
+          fi
+
+  # main'deki en son başarılı derlemeyi "son-surum" Release'ine koy (G-1)
+  release-latest:
+    needs: [build, automerge]
+    if: >-
+      always() && needs.build.result == 'success' &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || needs.automerge.outputs.fast_forward == 'true')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kurulum
+          path: out
+      - name: son-surum Release'ini güncelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=son-surum
+          VER=$(python3 -c "import app_info; print(app_info.APP_VERSION)")
+          SHORT=${GITHUB_SHA::7}
+          NOTES="Sürüm $VER · commit $SHORT · $(date -u '+%Y-%m-%d %H:%M') UTC
+
+          - **kur.exe**: kurulum. Yönetici yetkisi gerekmez; kullanıcı klasörüne kurulur.
+          - **KompresorIzleme-tasinabilir.zip**: kurulumsuz. Zip'i açın, KompresorIzleme.exe'yi çalıştırın.
+
+          Bu Release main dalındaki her başarılı derlemede otomatik güncellenir."
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/kur.exe out/KompresorIzleme-tasinabilir.zip --clobber
+            gh release edit "$TAG" --title "Son sürüm ($VER, $SHORT)" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" out/kur.exe out/KompresorIzleme-tasinabilir.zip \
+              --title "Son sürüm ($VER, $SHORT)" --notes "$NOTES" --latest
+          fi
+
+  release-tag:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kurulum
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/kur.exe
+            out/KompresorIzleme-tasinabilir.zip
           generate_release_notes: true
+          make_latest: false

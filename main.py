@@ -847,5 +847,5 @@ async def ws_endpoint(websocket: WebSocket):
 async def healthz():
     r = rt()
     snap = r.plc.snapshot()
-    return JSONResponse({"ok": True, "version": app_info.APP_VERSION,
+    return JSONResponse({"ok": True, "app": app_info.APP_NAME, "version": app_info.APP_VERSION,
                          "plc_connected": snap.get("connected"), "source": snap.get("source")})

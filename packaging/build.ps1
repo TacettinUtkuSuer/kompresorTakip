@@ -6,7 +6,11 @@
       powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -SkipTests
 
   Gerekenler (yalnız derleyen PC'de; hedef PC'de hiçbir şey gerekmez):
-      Python 3.11 (64-bit)  ·  Inno Setup 6  ·  internet (pip + NSSM indirme)
+      Python 3.11 (64-bit)  ·  Inno Setup 6  ·  internet (pip)
+
+  Çıktılar:
+      Output\kur.exe                          kurulum (yönetici gerekmez)
+      Output\KompresorIzleme-tasinabilir.zip  kurulumsuz sürüm: aç, KompresorIzleme.exe'yi çalıştır
 #>
 param(
   [switch]$SkipTests,
@@ -38,8 +42,12 @@ Step 'PyInstaller (dist\KompresorIzleme)'
 & $Py -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging\kompresor_izleme.spec; Check 'PyInstaller'
 if (-not (Test-Path 'dist\KompresorIzleme\KompresorIzleme.exe')) { throw 'exe üretilmedi' }
 
-Step 'NSSM'
-& (Join-Path $PSScriptRoot 'get_nssm.ps1')
+Step 'Taşınabilir zip (Output\KompresorIzleme-tasinabilir.zip)'
+New-Item -ItemType Directory -Force 'Output' | Out-Null
+$zip = Join-Path $Root 'Output\KompresorIzleme-tasinabilir.zip'
+Remove-Item $zip -ErrorAction SilentlyContinue
+Compress-Archive -Path 'dist\KompresorIzleme' -DestinationPath $zip -CompressionLevel Optimal
+Write-Host "zip: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
 
 Step 'Inno Setup (Output\kur.exe)'
 function Find-Iscc {
