@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv-build/
+
+# Çalışma verisi (kaynak koddan çalıştırınca oluşur)
+data/
+
+# Derleme çıktıları
+build/
+dist/
+Output/
+packaging/bin/
+
+# Editör / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
