@@ -1,0 +1,6 @@
+# Windows betikleri CRLF kalmalı (Inno Setup ve PowerShell 5.1 için); BOM'a dokunulmaz.
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.py  text eol=lf
+*.md  text eol=lf
+*.ico binary
