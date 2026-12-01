@@ -1,0 +1,29 @@
+services:
+  kompresor-izleme:
+    build: .
+    image: kompresor-izleme:7.0
+    container_name: kompresor-izleme
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATA_DIR: /data
+      TZ: Europe/Istanbul
+    volumes:
+      # Tüm kalıcı veri: aktif config, preset'ler, haritalar, LUT'lar, CSV kayıtları, loglar
+      - kompresor_data:/data
+      # Alternatif: sunucudaki bir klasöre bağlamak için üst satırı kapatıp bunu açın
+      # - ./data:/data
+    # --- ADS / PLC ağı ---
+    # Linux'ta pyads, PLC'ye TCP 48898 üzerinden bağlanır. Bridge ağında çalışır;
+    # PLC tarafındaki route'un IP'si Docker HOST'unun IP'si olmalıdır.
+    # Route/NAT sorunlarında host ağı kullanın (bu durumda 'ports' yok sayılır):
+    # network_mode: host
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kompresor_data:

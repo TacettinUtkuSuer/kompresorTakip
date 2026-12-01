@@ -1,0 +1,3 @@
+# Yalnız geliştirme/derleme için (hedef PC'de gerekmez)
+pytest>=8.0
+pyinstaller>=6.10

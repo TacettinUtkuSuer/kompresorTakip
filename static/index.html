@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kompresör Harita İzleme</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230ea5e9'/><path d='M6 22 Q14 4 26 10' stroke='white' stroke-width='3' fill='none'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/vendor/plotly.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <h1>Kompresör Harita İzleme</h1>
+      <div class="sub">Canlı çalışma noktası · Surge/Choke erken uyarı</div>
+    </div>
+  </div>
+  <div id="globalBanner" class="global-banner" role="alert" aria-live="assertive"></div>
+  <div class="top-actions">
+    <div id="plcStatus" class="pill pill-na" title="PLC durumu"><span class="dot"></span><span class="txt">PLC —</span></div>
+    <div id="linkStatus" class="pill pill-na" title="Sunucu bağlantısı"><span class="dot"></span><span class="txt">Bağlanıyor</span></div>
+    <button id="muteBtn" class="btn btn-ghost" title="Sesli alarmı aç/kapat" aria-pressed="false">
+      <svg viewBox="0 0 24 24" class="ico"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="cross" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="lbl">Ses açık</span>
+    </button>
+    <button id="settingsBtn" class="btn">Ayarlar</button>
+  </div>
+</header>
+
+<main id="plots" class="plots">
+  <!-- plot panelleri app.js tarafından oluşturulur -->
+</main>
+
+<template id="plotTpl">
+  <section class="panel" data-level="NA">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2 class="title">Plot</h2>
+        <span class="map-name muted"></span>
+      </div>
+      <div class="margins">
+        <div class="margin surge" title="Surge marjı"><span class="k">Surge marjı</span><span class="v">—</span></div>
+        <div class="margin choke" title="Choke marjı"><span class="k">Choke marjı</span><span class="v">—</span></div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <label class="field">X <select class="x-unit"></select></label>
+      <label class="field">Y <select class="y-unit"></select></label>
+      <label class="field">Harita <select class="map-select"></select></label>
+      <span class="spacer"></span>
+      <label class="toggle" title="Canlı veri akışında eksenlerin otomatik ölçeklenmesini durdurur">
+        <input type="checkbox" class="lock-toggle"><span class="track"></span><span>Eksen Ölçeğini Kilitle</span>
+      </label>
+      <button class="btn btn-sm lock-current" title="Şu anki görüntü aralığını sabitle">Görünümü sabitle</button>
+      <button class="btn btn-sm btn-ghost clear-tail" title="Yılan kuyruğunu temizle">Kuyruğu temizle</button>
+      <a class="btn btn-sm btn-ghost export-png" title="Sunucu tarafında Kaleido ile PNG">PNG</a>
+    </div>
+    <div class="lock-row" hidden>
+      <label>X min <input type="number" step="any" class="x-min"></label>
+      <label>X maks <input type="number" step="any" class="x-max"></label>
+      <label>Y min <input type="number" step="any" class="y-min"></label>
+      <label>Y maks <input type="number" step="any" class="y-max"></label>
+      <button class="btn btn-sm apply-lock">Uygula</button>
+    </div>
+    <div class="plot-wrap"><div class="alarm-banner" hidden></div><div class="plot"></div><canvas class="snake" aria-hidden="true"></canvas><div class="plot-msg" hidden></div></div>
+    <div class="readouts">
+      <div><span class="k">Debi (ham)</span><span class="v r-flow">—</span></div>
+      <div><span class="k">ṁ düzeltilmiş</span><span class="v r-mcorr">—</span></div>
+      <div><span class="k">P giriş (ölçülen)</span><span class="v r-pin">—</span></div>
+      <div><span class="k">P çıkış (ölçülen)</span><span class="v r-pout">—</span></div>
+      <div class="thermo-only" hidden><span class="k">Pt giriş</span><span class="v r-pint">—</span></div>
+      <div class="thermo-only" hidden><span class="k">Pt çıkış</span><span class="v r-poutt">—</span></div>
+      <div><span class="k">PR TT</span><span class="v r-prtt">—</span></div>
+      <div><span class="k">PR TS</span><span class="v r-prts">—</span></div>
+      <div class="thermo-only" hidden><span class="k">Mach giriş / çıkış</span><span class="v r-mach">—</span></div>
+      <div><span class="k">T giriş</span><span class="v r-temp">—</span></div>
+      <div><span class="k">ρ giriş</span><span class="v r-rho">—</span></div>
+      <div class="wide"><span class="k">Nokta</span><span class="v r-point">—</span></div>
+    </div>
+    <div class="panel-warn" hidden></div>
+    <div class="panel-error" hidden></div>
+  </section>
+</template>
+
+<!-- ============================ AYARLAR ============================ -->
+<div id="settings" class="drawer" hidden>
+  <div class="drawer-backdrop" data-close></div>
+  <div class="drawer-body" role="dialog" aria-label="Ayarlar">
+    <div class="drawer-head">
+      <h2>Ayarlar</h2>
+      <button class="btn btn-ghost" data-close>Kapat</button>
+    </div>
+    <nav class="tabs">
+      <button data-tab="tab-plc" class="active">PLC &amp; Kanallar</button>
+      <button data-tab="tab-plot1">Plot 1</button>
+      <button data-tab="tab-plot2">Plot 2</button>
+      <button data-tab="tab-files">Harita &amp; LUT</button>
+      <button data-tab="tab-presets">Preset</button>
+      <button data-tab="tab-system">Kayıt &amp; Disk</button>
+    </nav>
+    <div class="tab-body">
+      <section id="tab-plc" class="tab active">
+        <div class="grid2">
+          <label>AMS Net ID <input data-k="plc.ams_net_id"></label>
+          <label>IP adresi <input data-k="plc.ip"></label>
+          <label>ADS port <input type="number" data-k="plc.port"></label>
+          <label>Yerel AMS Net ID (ops.) <input data-k="plc.local_ams_net_id" placeholder="örn. 192.168.0.50.1.1"></label>
+          <label>Okuma modu
+            <select data-k="plc.read_mode">
+              <option value="notification">Abonelik (ADS notification — önerilen)</option>
+              <option value="poll">Periyodik okuma (polling)</option>
+            </select></label>
+          <label>Abonelik kontrol periyodu [ms] <input type="number" data-k="plc.cycle_ms"></label>
+          <label>Abonelik maks. gecikme [ms] <input type="number" data-k="plc.max_delay_ms"></label>
+          <label>Bağlantı kontrolü (heartbeat) [ms] <input type="number" data-k="plc.heartbeat_ms"></label>
+          <label>Polling periyodu [ms] <input type="number" data-k="plc.poll_ms"></label>
+          <label>Zaman aşımı [ms] <input type="number" data-k="plc.timeout_ms"></label>
+          <label class="check"><input type="checkbox" data-k="plc.simulate"> Simülasyon modu (PLC olmadan test)</label>
+          <label class="check"><input type="checkbox" data-k="plc.sim_follow_maps"> Simülasyonda nokta yüklü haritada gezinsin</label>
+        </div>
+        <p class="hint">Abonelikte PLC her sembolü "kontrol periyodu"nda denetler ve yalnız değer DEĞİŞTİĞİNDE gönderir
+          (ADSTRANS_SERVERONCHA) — PLC'ye yük bindirmez. Değişmeyen değerler bayat sayılmaz; bağlantı heartbeat ile izlenir.
+          Hatalı sembol diğer kanalları durdurmaz; "Canlı" sütununda HATA olarak görünür.</p>
+        <h3>Kanallar</h3>
+        <p class="hint">Değer = ham × ölçek + ofset. Birim: debi, basınç veya yoğunluk birimi; sıcaklık için °C.</p>
+        <div class="table-wrap">
+          <table class="channels">
+            <thead><tr><th>Ad</th><th>PLC sembolü</th><th>Tip</th><th>Birim</th><th>Ölçek</th><th>Ofset</th><th>Canlı</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button class="btn btn-sm" id="addChannel">+ Kanal ekle</button>
+      </section>
+
+      <section id="tab-plot1" class="tab plot-settings" data-plot="plot1"></section>
+      <section id="tab-plot2" class="tab plot-settings" data-plot="plot2"></section>
+
+      <section id="tab-files" class="tab">
+        <h3>Kompresör haritaları (.txt)</h3>
+        <form class="upload" data-kind="maps">
+          <input type="file" accept=".txt" name="file" required>
+          <button class="btn btn-sm">Yükle</button>
+        </form>
+        <ul class="file-list" id="mapList"></ul>
+        <h3>Yoğunluk LUT tabloları (.csv)</h3>
+        <form class="upload" data-kind="luts">
+          <input type="file" accept=".csv" name="file" required>
+          <button class="btn btn-sm">Yükle</button>
+        </form>
+        <ul class="file-list" id="lutList"></ul>
+      </section>
+
+      <section id="tab-presets" class="tab">
+        <p class="hint">Preset'ler sunucu diskinde saklanır; ağdaki her PC'den erişilebilir. Kaydet, o anki uygulanmış yapılandırmayı saklar.</p>
+        <form id="presetForm" class="inline">
+          <input name="name" placeholder="Preset adı" required>
+          <button class="btn btn-sm">Mevcut ayarları kaydet</button>
+        </form>
+        <ul class="file-list" id="presetList"></ul>
+      </section>
+
+      <section id="tab-system" class="tab">
+        <div class="grid2">
+          <label class="check"><input type="checkbox" data-k="recording.enabled"> CSV kaydı açık</label>
+          <label>Kayıt aralığı [s] <input type="number" step="any" data-k="recording.interval_s"></label>
+          <label>Maks. toplam disk [MB] <input type="number" step="any" data-k="retention.max_total_mb"></label>
+          <label>Maks. saklama süresi [gün] <input type="number" step="any" data-k="retention.max_age_days"></label>
+          <label>Kontrol aralığı [s] <input type="number" step="any" data-k="retention.check_interval_s"></label>
+          <label>Arayüz yenileme [Hz] <input type="number" step="any" data-k="ui.refresh_hz"></label>
+          <label>Yoğunluk gösterim birimi <select data-k="ui.density_display_unit" data-units="density"></select></label>
+        </div>
+        <div class="disk-box">
+          <div id="diskUsage" class="muted">—</div>
+          <button class="btn btn-sm" id="runRetention">Temizliği şimdi çalıştır</button>
+        </div>
+        <p class="hint" id="appInfo"></p>
+        <h3>Kayıt dosyaları</h3>
+        <ul class="file-list" id="recordList"></ul>
+        <h3>Son alarm olayları</h3>
+        <ul class="file-list" id="eventList"></ul>
+      </section>
+    </div>
+    <div class="drawer-foot">
+      <span id="saveMsg" class="muted"></span>
+      <button class="btn btn-primary" id="saveConfig">Uygula &amp; Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
